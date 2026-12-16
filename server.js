@@ -1,12 +1,21 @@
 const express = require("express");
-
-const app = express();
-
 const cors = require("cors");
 
+const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors()); // 👈 Allow frontend requests
+const allowedOrigin = process.env.CORS_ORIGIN;
+
+app.use(
+  cors(
+    allowedOrigin
+      ? {
+          origin: allowedOrigin.split(",").map((origin) => origin.trim()),
+        }
+      : undefined,
+  ),
+);
+app.disable("x-powered-by");
 
 const quotesPeti = [
   {
@@ -40,20 +49,43 @@ const quotesPeti = [
     quote: `Dreaming of a wife, sleeping with a pillow 😂`,
   },
 ];
-let ourQuoteNumber;
-
-setInterval(() => {
-  (function () {
-  ourQuoteNumber = Math.floor(Math.random() * 10) + 1;
-})();
-}, 1);
 
 // Route
 app.get("/", (req, res) => {
-  res.json([quotesPeti[ourQuoteNumber]]);
+  const quote = quotesPeti[Math.floor(Math.random() * quotesPeti.length)];
+  res.json([quote]);
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
+app.use((req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "Internal server error" });
 });
 
 // Start server
-app.listen(PORT, "0.0.0.0", () => {
+const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Server running on port ${PORT}`);
 });
+
+const shutdown = (signal) => {
+  console.log(`${signal} received; shutting down`);
+  server.close((error) => {
+    if (error) {
+      console.error(error);
+      process.exit(1);
+    }
+    process.exit(0);
+  });
+
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
